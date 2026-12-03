@@ -1,0 +1,12 @@
+{
+  "scope": {
+    "src/audio.ts": "module",
+    "src/geometry.ts": "module",
+    "src/main.ts": "module",
+    "src/render.ts": "module",
+    "src/simulation.ts": "module",
+    "src/storage.ts": "module",
+    "src/tournament.ts": "module"
+  },
+  "emitFallback": true
+}
