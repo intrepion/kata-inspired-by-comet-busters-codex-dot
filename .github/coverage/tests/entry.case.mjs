@@ -37,6 +37,9 @@ test('hangar, preferences, flight focus and interruption behave through the entr
  await import('../../../src/main.ts');
  a.equal(doc.body.dataset.screen,'hangar');a.equal(get('motion').textContent,'Motion reduced');
  tick();a.equal(draws,1);
+ a.equal(key('KeyP'),false,'the pause key does not open a flight from the hangar');
+ touch.emit('pointerdown',{pointerId:5,preventDefault(){throw Error('hangar touch should be ignored');}});
+ doc.hidden=false;doc.emit('visibilitychange');a.equal(doc.body.dataset.screen,'hangar');
  click('motion');a.equal(saved.at(-1).reduced,false);
  click('mute');a.equal(saved.at(-1).muted,true);
  click('solo');tick();a.equal(doc.body.dataset.mode,'1');a.equal(focused,'space');a.match(get('sector').textContent,/SECTOR 01/);
@@ -52,6 +55,20 @@ test('hangar, preferences, flight focus and interruption behave through the entr
  doc.hidden=true;doc.emit('visibilitychange');a.equal(doc.body.dataset.screen,'paused');
  click('return');a.equal(focused,'solo');a.equal(doc.body.dataset.screen,'hangar');
  click('coop');tick();a.equal(doc.body.dataset.mode,'2');a.match(get('pilots').innerHTML,/COPPER/);
+ touch.emit('pointerdown',{pointerId:6,preventDefault(){throw Error('co-op ignores single-player touch controls');}});
+ a.equal(touch.classes.has('pressed'),false);
+ for(let i=0;i<125;i++)tick();
+ a.equal(doc.body.dataset.screen,'flight');
+ a.equal(get('countdown').hidden,true);
+ a.equal(key('F1'),false);
+ for(const code of ['ArrowLeft','ArrowUp','ArrowDown','Slash','Enter','Comma','Period','KeyA','KeyS','KeyF','ShiftLeft','KeyQ','KeyE']){
+  a.equal(key(code),true,code);tick();win.emit('keyup',{code});
+ }
+ a.match(get('pilots').innerHTML,/MINT.*COPPER/);
+ doc.emit('focusin',{target:get('pause')});
+ a.equal(key('KeyW',get('pause')),false);
+ a.equal(key('Escape'),true);a.equal(doc.body.dataset.screen,'paused');
+ a.equal(key('KeyP'),true);a.equal(doc.body.dataset.screen,'flight');
  click('return');click('tournament');tick();a.match(get('sector').textContent,/TOURNAMENT ROUND 1/);a.match(get('countdown').innerHTML,/ONE HULL/);
  const writes=saved.length;click('return');a.equal(saved.length,writes);
 });
