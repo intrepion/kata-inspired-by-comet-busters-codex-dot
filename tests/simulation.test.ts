@@ -82,3 +82,50 @@ it('blink retains longer protection from spawn and shield',()=>{
  const spawned=new Simulation(1,3,{countdown:0});spawned.step([{...IDLE,blink:true}]);expect(spawned.snapshot().pilots[0].grace).toBeGreaterThan(2.7);
  const shielded=new Simulation(1,3,{countdown:0,pilots:[{grace:0}]});shielded.step([{...IDLE,shield:true}]);shielded.step([{...IDLE,blink:true}]);expect(shielded.snapshot().pilots[0].grace).toBeGreaterThan(1.4);
 });
+
+it('a raider fires at the nearest active co-op pilot and respects its cooldown',()=>{
+ const raider=comet({kind:'raider',x:100,y:100,radius:21,shotCooldown:0});
+ const game=new Simulation(2,42,{countdown:0,sector:2,pilots:[{x:100,y:155},{x:300,y:100}],threats:[raider]});
+ game.step([IDLE,IDLE]);
+ const after=game.snapshot();
+ expect(after.bolts).toHaveLength(1);
+ expect(after.bolts[0].owner).toBe(-1);
+ expect(after.bolts[0].vy).toBeGreaterThan(0);
+ expect(after.bolts[0].vx).toBeCloseTo(0);
+ expect(after.threats[0].shotCooldown).toBeCloseTo(2);
+ game.step([IDLE,IDLE]);
+ expect(game.snapshot().bolts).toHaveLength(1);
+
+ const outside=new Simulation(2,42,{countdown:0,pilots:[{x:100,y:155,hulls:0},{x:300,y:100}],threats:[raider]});
+ outside.step([IDLE,IDLE]);
+ expect(outside.snapshot().bolts[0].vx).toBeGreaterThan(0);
+ expect(outside.snapshot().bolts[0].vy).toBeCloseTo(0);
+
+ const empty=new Simulation(1,42,{countdown:0,pilots:[{hulls:0}],threats:[raider]});
+ empty.step([IDLE]);
+ expect(empty.snapshot().bolts).toHaveLength(0);
+ expect(empty.snapshot().status).toBe('lost');
+});
+
+it('caps the projectile pool and keeps a high-speed pilot below the movement limit',()=>{
+ const bolts=Array.from({length:250},(_,i)=>shot({id:200+i,x:900,y:500,vx:0,ttl:4}));
+ const game=new Simulation(2,3,{countdown:0,pilots:[{x:100,y:300,vx:700,vy:100}],threats:[comet({x:900,y:100})],bolts});
+ game.step([{...IDLE,fire:true,thrust:true}]);
+ const state=game.snapshot();
+ expect(state.bolts).toHaveLength(250);
+ expect(Math.hypot(state.pilots[0].vx,state.pilots[0].vy)).toBeCloseTo(310);
+ expect(state.pilots[1].thrusting).toBe(false);
+});
+
+it('sector four introduces two raiders and a cleared raider earns its own score',()=>{
+ const sector=new Simulation(1,3,{sector:4});
+ expect(sector.snapshot().threats.filter(t=>t.kind==='raider')).toHaveLength(2);
+ const close=comet({kind:'raider',x:130,y:100});
+ const far=comet({id:101,x:500,y:350});
+ const game=new Simulation(1,3,{countdown:0,pilots:[{x:100,y:100}],threats:[close,far]});
+ game.step([{...IDLE,pulse:true}]);
+ const state=game.snapshot();
+ expect(state.score).toBe(350);
+ expect(state.kills).toBe(1);
+ expect(state.threats.map(t=>t.id)).toEqual([far.id]);
+});
