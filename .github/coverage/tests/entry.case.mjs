@@ -1,5 +1,7 @@
 import {test} from 'node:test';
 import a from 'node:assert/strict';
+import {Simulation} from '../../../src/simulation.ts';
+import {Tournament} from '../../../src/tournament.ts';
 test('hangar, preferences, flight focus and interruption behave through the entry point',async t=>{
  let focused,frame,draws=0,now=10;const saved=[];
  const c={createRadialGradient:()=>({addColorStop(){}})};
@@ -38,6 +40,9 @@ test('hangar, preferences, flight focus and interruption behave through the entr
  a.equal(doc.body.dataset.screen,'hangar');a.equal(get('motion').textContent,'Motion reduced');
  tick();a.equal(draws,1);
  a.equal(key('KeyP'),false,'the pause key does not open a flight from the hangar');
+ win.emit('blur');a.equal(doc.body.dataset.screen,'hangar');
+ click('manual');a.equal(get('help').open,true);click('close-help');
+ doc.emit('focusin',{target:get('space')});
  touch.emit('pointerdown',{pointerId:5,preventDefault(){throw Error('hangar touch should be ignored');}});
  doc.hidden=false;doc.emit('visibilitychange');a.equal(doc.body.dataset.screen,'hangar');
  click('motion');a.equal(saved.at(-1).reduced,false);
@@ -71,4 +76,46 @@ test('hangar, preferences, flight focus and interruption behave through the entr
  a.equal(key('KeyP'),true);a.equal(doc.body.dataset.screen,'flight');
  click('return');click('tournament');tick();a.match(get('sector').textContent,/TOURNAMENT ROUND 1/);a.match(get('countdown').innerHTML,/ONE HULL/);
  const writes=saved.length;click('return');a.equal(saved.length,writes);
+
+ // Drive the entry point with terminal domain snapshots. Simulation tests
+ // independently establish the gameplay that produces these outcomes.
+ const simSnapshot=Simulation.prototype.snapshot;
+ let outcome='won',lateCountdown=false;
+ t.mock.method(Simulation.prototype,'snapshot',function(){
+  const state=simSnapshot.call(this);
+  if(lateCountdown)state.pilots=state.pilots.map((pilot,i)=>({...pilot,hulls:i?0:3,energy:10,pulseCooldown:1.2}));
+  return {...state,status:outcome,sector:outcome==='won'?5:lateCountdown?3:2,score:650,kills:4,countdown:lateCountdown?2:0};
+ });
+ click('solo');tick();a.equal(doc.body.dataset.screen,'result');
+ a.match(get('end-title').textContent,/The sky is yours/);
+ a.match(get('end-text').textContent,/650 points.*Sector 5 of 5/);
+ a.equal(saved.at(-1).solo,650);
+ outcome='lost';
+ click('continue');tick();a.match(get('end-title').textContent,/Every flight leaves a mark/);
+ a.match(get('end-text').textContent,/Sector 2 of 5/);
+ click('return');
+ outcome='playing';lateCountdown=true;
+ click('coop');tick();
+ a.match(get('countdown').innerHTML,/SPREAD FIRE ONLINE/);
+ a.match(get('status').textContent,/Spread fire online/);
+ a.match(get('pilots').innerHTML,/SHIELD LOW.*BLINK LOW.*PULSE 2s.*SIGNAL LOST/);
+ click('return');lateCountdown=false;
+
+ const tourSnapshot=Tournament.prototype.snapshot;
+ let scorecard={scores:[0,0],round:1,settled:true,roundWinner:-1,matchWinner:-1};
+ t.mock.method(Tournament.prototype,'snapshot',function(){return {...tourSnapshot.call(this),status:'lost',countdown:0};});
+ t.mock.method(Tournament.prototype,'scorecard',()=>scorecard);
+ const nextRound=t.mock.method(Tournament.prototype,'nextRound',()=>true);
+ const beforeTournament=saved.length;
+ click('tournament');tick();a.match(get('end-title').textContent,/A draw/);
+ a.match(get('end-text').textContent,/No point awarded/);
+ a.equal(saved.length,beforeTournament);
+ scorecard={scores:[0,1],round:2,settled:true,roundWinner:1,matchWinner:-1};
+ click('continue');tick();a.equal(nextRound.mock.callCount(),1);
+ a.match(get('end-title').textContent,/Copper survives/);
+ a.match(get('end-text').textContent,/fresh ships and energy/);
+ scorecard={scores:[3,1],round:4,settled:true,roundWinner:0,matchWinner:0};
+ click('continue');tick();a.match(get('end-title').textContent,/Mint wins the match/);
+ a.match(get('continue').textContent,/New tournament/);
+ a.equal(saved.length,beforeTournament);
 });

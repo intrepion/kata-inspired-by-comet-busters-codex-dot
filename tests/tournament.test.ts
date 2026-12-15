@@ -30,3 +30,10 @@ it('starts facing the opponent and ordinary fire can win without fixture hit inj
  for(let i=0;i<120*9;i++)match.step([{...IDLE,fire:true},IDLE]);
  expect(match.scorecard()).toMatchObject({scores:[1,0],roundWinner:0,settled:true});
 });
+
+it('default seed starts the same fresh tournament as explicit seed one',()=>{
+ const defaults=new Tournament(), seeded=new Tournament(1);
+ expect(defaults.snapshot()).toEqual(seeded.snapshot());
+ expect(defaults.scorecard()).toMatchObject({scores:[0,0],round:1,settled:false,matchWinner:-1});
+ expect(defaults.snapshot().pilots.map(p=>p.hulls)).toEqual([1,1]);
+});
